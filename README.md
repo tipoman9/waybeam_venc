@@ -378,7 +378,7 @@ curl http://<device-ip>:<port>/api/v1/version
 ```
 
 ```json
-{"ok":true,"data":{"app_version":"0.96.21","backend":"star6e","contract_version":"0.47.0","config_schema_version":"1.0.0"}}
+{"ok":true,"data":{"app_version":"0.96.22","backend":"star6e","contract_version":"0.47.0","config_schema_version":"1.0.0"}}
 ```
 
 #### GET /api/v1/config
@@ -1764,6 +1764,55 @@ compatibility.
 The top telemetry bar shows version, backend type, live FPS
 (auto-refreshes every 2 s), recording status indicator, and an Export
 Config button to download the full configuration as JSON.
+
+## Live View in a Browser (`waybeam_liveview`)
+
+A small program of its own, beside venc: it receives the RTP stream venc
+sends anyway, puts the H.265 frames together again and shows them in a
+browser. Nothing of it runs in the encoder, and venc is not changed. It
+serves one viewer at a time; a new one takes the stream from the old.
+
+```sh
+make liveview SOC_BUILD=cv610     # out/cv610/waybeam_liveview, for a camera
+make liveview-host                # out/host/waybeam_liveview, for a PC or a ground station
+```
+
+On a bench, run it on the camera and point venc at it:
+
+```sh
+echo 256 > /proc/sys/net/unix/max_dgram_qlen      # before it starts, see outgoing.server
+waybeam_liveview --in unix://liveview --venc http://127.0.0.1:80 &
+curl 'http://<camera>/api/v1/set?outgoing.server=unix://liveview'
+```
+
+then open `http://<camera>:8081/`. In a flying setup it runs on the ground,
+next to whatever already receives the video, fed a copy of the RTP
+(`--in udp://0.0.0.0:5600`; the port must be free, it does not share one).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--in URI` | `udp://0.0.0.0:5600` | Where venc sends its RTP: `udp://[ADDR]:PORT` or `unix://NAME` |
+| `--venc URL` | `http://127.0.0.1:80` | venc's HTTP API, for keyframes and snapshots; `none` to ask venc for nothing |
+| `--port N` | `8081` | The port of the page |
+
+- **H.265** (`/`): the stream itself, fed to the browser's own decoder by
+  [jMuxer](https://github.com/samirkumardas/jmuxer) (MIT, built in). It
+  plays where the browser decodes H.265; where it cannot, the page changes
+  to JPEG by itself and says why.
+- **JPEG** (`/?mode=jpeg`, `&fps=N`): venc's `/api/v1/snapshot.jpg`,
+  fetched again and again through the viewer: about 10 pictures a second
+  on CV610.
+- **Keyframes:** a new viewer, a lost packet or a viewer that fell behind
+  needs one. The viewer asks venc through `GET /request/idr`, so venc's
+  own rate limit applies, and never more often than once a second; while
+  the asking goes on the gap doubles up to 8 s. Measured on CV610: 517
+  reconnects in 30 s gave 6 requests, a reader four times too slow gave 10
+  in a minute. With `--venc none` it waits for the stream's own keyframes.
+- **Cost on a CV610** (1080p30, 4 Mbit/s): 44 KB on disk, under 1 MB of
+  memory, 0.1 % of the CPU with nobody watching and 0.9 % with a viewer;
+  venc's own share did not change.
+- `GET /status` gives the counters (packets, lost, frames, keyframe
+  requests, the viewer's rate).
 
 ## Inspiration & Credits
 

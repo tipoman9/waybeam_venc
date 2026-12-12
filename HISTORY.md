@@ -1,5 +1,35 @@
 # History
 
+## [0.96.22] - 2026-12-12
+
+- **`waybeam_liveview`, the camera's video in a browser, as a program beside
+  venc** (`tools/liveview/`, built with `make liveview SOC_BUILD=...` or
+  `make liveview-host`; not part of the venc binary and not built by
+  default). It receives the RTP venc sends (`udp://` or `unix://`: single
+  NAL, Aggregation Packets and Fragmentation Units; audio and RS parity are
+  skipped), puts the frames together again and serves them to one browser,
+  where the page feeds them to the browser's own H.265 decoder through
+  jMuxer 2.1.4 (MIT, built in). JPEG mode fetches venc's snapshot again and
+  again. No file venc is built from changes; `src/venc_httpd.c` is linked
+  into the tool as it is.
+- **Keyframes** are asked of venc only through `GET /request/idr`, at most
+  once a second and with a gap that doubles up to 8 s while the asking goes
+  on, whoever the viewer is. A packet lost on the way drops frames until
+  the next keyframe instead of showing a broken picture.
+- **Verified on hardware (CV610 + IMX335, 1080p30, 4 Mbit/s, viewer on the
+  camera over `unix://`):** 30.0 frames a second with even timestamps and
+  no packet lost over 12 s; Firefox plays it 0.24 s behind and drops
+  nothing; JPEG mode 10 pictures a second; venc's CPU share 4.7 % without
+  the viewer and 4.8 % with one watching, the viewer itself 0.1 % idle and
+  0.9 % serving, under 1 MB of memory, 43,928 bytes on disk. Counted in
+  `/api/v1/idr/stats`: 30 s of watching 1 keyframe request, 517 reconnects
+  in 30 s 6, a reader taking a quarter of the stream for 60 s 10. Also run
+  on a PC fed over UDP from the same camera.
+- Not tested: Star6E and Maruko (their RTP is the same format, without
+  Aggregation Packets), Chrome, Edge and Safari.
+- Host tests: `tests/test_h265_depay.c`, `tests/test_live_stream.c`.
+- No HTTP API or config change in venc.
+
 ## [0.96.21] - 2026-12-12
 
 - **Star6E respawn no longer starts every thread at real-time priority on
