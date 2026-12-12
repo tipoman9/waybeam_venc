@@ -1794,6 +1794,7 @@ next to whatever already receives the video, fed a copy of the RTP
 | `--in URI` | `udp://0.0.0.0:5600` | Where venc sends its RTP: `udp://[ADDR]:PORT` or `unix://NAME` |
 | `--venc URL` | `http://127.0.0.1:80` | venc's HTTP API, for keyframes and snapshots; `none` to ask venc for nothing |
 | `--port N` | `8081` | The port of the page |
+| `--takeover` | off | Take venc's stream when a viewer connects, and send it on to where it went (below) |
 
 - **H.265** (`/`): the stream itself, fed to the browser's own decoder by
   [jMuxer](https://github.com/samirkumardas/jmuxer) (MIT, built in). It
@@ -1811,8 +1812,23 @@ next to whatever already receives the video, fed a copy of the RTP
 - **Cost on a CV610** (1080p30, 4 Mbit/s): 44 KB on disk, under 1 MB of
   memory, 0.1 % of the CPU with nobody watching and 0.9 % with a viewer;
   venc's own share did not change.
+- **`--takeover`:** venc need not be pointed at the viewer by hand. When a
+  viewer connects, the viewer changes venc's `outgoing.server` to its own
+  input (through `/api/v1/live/set`, so nothing is written to the config)
+  and sends every packet it receives on, unchanged, to the `udp://`
+  destination venc had, so that receiver keeps its video. Ten seconds after
+  the last viewer left it gives venc its destination back. With nobody
+  watching, the viewer is not in the stream's way at all. What it costs:
+  venc makes a keyframe at each change of destination, and the receiver
+  sees a few packets missing at the moment of the take-over (11 sequence
+  gaps measured on CV610, none on the way back); while a viewer watches,
+  the receiver's video depends on the viewer running. A viewer that is
+  stopped gives the stream back first; one that died leaves a note in
+  `/tmp/waybeam_liveview.orig`, and the next start gives it back. It needs
+  `--in unix://NAME` (or `udp://` with this host's address) and a `udp://`
+  destination in venc; audio on a dedicated `audioPort` is not sent on.
 - `GET /status` gives the counters (packets, lost, frames, keyframe
-  requests, the viewer's rate).
+  requests, the viewer's rate, packets sent on).
 
 ## Inspiration & Credits
 

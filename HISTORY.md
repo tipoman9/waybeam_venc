@@ -16,6 +16,13 @@
   once a second and with a gap that doubles up to 8 s while the asking goes
   on, whoever the viewer is. A packet lost on the way drops frames until
   the next keyframe instead of showing a broken picture.
+- **`--takeover` (off by default):** when a viewer connects, the viewer
+  changes venc's `outgoing.server` to its own input through
+  `/api/v1/live/set` and sends every packet on, unchanged, to the `udp://`
+  destination venc had; ten seconds after the last viewer left it gives the
+  destination back. Measured on CV610 with a receiver counting packets:
+  about 380 a second before, during and after, 11 sequence gaps in the
+  second of the take-over and none on the way back.
 - **Verified on hardware (CV610 + IMX335, 1080p30, 4 Mbit/s, viewer on the
   camera over `unix://`):** 30.0 frames a second with even timestamps and
   no packet lost over 12 s; Firefox plays it 0.24 s behind and drops
@@ -25,8 +32,10 @@
   `/api/v1/idr/stats`: 30 s of watching 1 keyframe request, 517 reconnects
   in 30 s 6, a reader taking a quarter of the stream for 60 s 10. Also run
   on a PC fed over UDP from the same camera.
+- The page was also tried by hand from a Windows 10 PC in Edge, Firefox and
+  Chrome, with the viewer on the CV610: it shows the video in all three.
 - Not tested: Star6E and Maruko (their RTP is the same format, without
-  Aggregation Packets), Chrome, Edge and Safari.
+  Aggregation Packets), Safari.
 - Host tests: `tests/test_h265_depay.c`, `tests/test_live_stream.c`.
 - No HTTP API or config change in venc.
 
